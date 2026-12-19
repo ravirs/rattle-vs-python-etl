@@ -4,6 +4,11 @@ One everyday data job, written in Python and in [Rattle](https://github.com/anth
 Rust-like language that can prove code correct. We time both on a million real sales and tell the story
 on a [GitHub Pages site](docs/index.html).
 
+> **Status: stand-in numbers.** Rattle has no ready-made compiler yet (it must be built from source: 4 to 6
+> hours on 12 cores and 32 GB RAM, x86-64 Linux only). Until it ships one, every compiled-code number in this
+> repo comes from compiling the same Rattle source (`etl/rattle/src/main.rs`) with Rust's compiler, and is
+> labelled **Rust stand-in**. The contracts in `etl/rattle-verified` have not been proof-checked yet.
+
 This README is written for learners: it explains what ETL is, then walks through the job step by step
 in both languages.
 
@@ -155,7 +160,8 @@ pub fn line_revenue_pence(quantity: u32, price_pence: u32) -> u64
 `ensures { ... }` is the promise: the result is exactly quantity × price. Because `*` in plain Rattle must
 be proved not to overflow, the build also proves that a `u32` times a `u32` always fits in a `u64`.
 `proofs/Lib.antt` asks Rattle's automatic tactic to find these proofs; if it can't, the build prints the
-open goals. Proofs are written in AnTT, Rattle's proof language (see its
+open goals. **Not yet checked:** without a Rattle compiler, these contracts haven't been run, so they may
+need small fixes once one is available. Proofs are written in AnTT, Rattle's proof language (see its
 [guide](https://github.com/anthropics/rattle/blob/main/rattle/docs/GUIDE.md)).
 
 ## Metrics

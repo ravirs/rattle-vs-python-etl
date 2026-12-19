@@ -53,6 +53,7 @@
 <main>
   <h1>Rattle vs Python for ETL</h1>
   <p class="sub">One data job, written in Python and in Anthropic's new verified language, timed on a million real sales.</p>
+  <p class="note"><b>Stand-in results.</b> Rattle has no ready-made compiler yet, so the compiled version's numbers come from building the same Rattle source with Rust's compiler. They are labelled "Rust stand-in" everywhere.</p>
 
   <h2>The question</h2>
   <p>In December 2026 Anthropic released <a href="https://github.com/anthropics/rattle">Rattle</a>, a Rust-like language whose compiler can <em>prove</em> code correct instead of only testing it. Most data pipelines are written in Python. So: what happens when you write an everyday ETL job in Rattle? How much faster is it, how much more code does it take, and what does the proof part actually buy you?</p>
@@ -111,6 +112,7 @@
     quantity as u64 * price_pence as u64
 }</pre>
   <p>This is a promise about <em>every</em> possible input, not the ones a test happened to try: the multiplication can never overflow, and the answer is exactly quantity × price. In Python, an overflow can't happen with whole numbers, but a wrong cleaning rule or a silent type change can, and only tests catch it.</p>
+  <p class="note">Not yet checked: these contracts have not been run through the Rattle compiler, because it isn't built yet. They may need small fixes before every proof passes.</p>
   <p id="verified-status" class="note" hidden></p>
 
   <h2>Caveats</h2>
@@ -240,7 +242,7 @@ function render(report) {
   table(report);
   const pending = document.getElementById("pending");
   pending.hidden = present.includes("rattle");
-  pending.textContent = "These results use the Rust stand-in: the Rattle compiler hasn't been built on this machine yet. Real Rattle numbers will replace it.";
+  pending.textContent = "Every compiled-code number here is a Rust stand-in: the same Rattle source, compiled by rustc. Rattle has no ready-made compiler yet (building one takes 4 to 6 hours on a 12-core machine), so real Rattle numbers will come once it ships one.";
   const vs = document.getElementById("verified-status"), vr = (report.build_seconds || {}).verified_result;
   vs.hidden = !vr;
   vs.textContent = vr === "passed" ? "On this machine, every proof in etl/rattle-verified checked." :
