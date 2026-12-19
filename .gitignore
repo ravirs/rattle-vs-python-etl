@@ -1,0 +1,8 @@
+data/transactions*.csv
+out/
+build/
+logs/
+__pycache__/
+**/bazel-*
+**/MODULE.bazel.local
+**/MODULE.bazel.lock

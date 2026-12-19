@@ -1,0 +1,2 @@
+# Lets scripts/build_rattle_vm.sh add options for Rattle's folder.
+try-import %workspace%/user.bazelrc

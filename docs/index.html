@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rattle vs Python for ETL</title>
+<style>
+  :root {
+    color-scheme: light;
+    --surface: #ffffff; --surface-2: #f6f6f4; --text: #191919; --text-2: #666666;
+    --grid: #e6e6e3; --axis: #9c9c9c;
+    --s-pandas: #257de0; --s-plain: #f47230; --s-rust_standin: #00b894; --s-rattle: #f2a600;
+    --warn-bg: #fff6e0;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --surface: #191919; --surface-2: #232323; --text: #efefef; --text-2: #9c9c9c;
+      --grid: #333333; --axis: #666666;
+      --s-pandas: #338ced; --s-plain: #e76624; --s-rust_standin: #00a888; --s-rattle: #d28e05;
+      --warn-bg: #2e2612;
+    }
+  }
+  body { margin: 0; background: var(--surface); color: var(--text);
+         font: 17px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 48px 20px 96px; }
+  h1 { font-size: 2.2rem; line-height: 1.2; margin: 0 0 8px; }
+  h2 { font-size: 1.35rem; margin: 48px 0 8px; }
+  .sub { color: var(--text-2); margin: 0 0 32px; }
+  code { background: var(--surface-2); padding: 1px 5px; border-radius: 4px; font-size: .9em; }
+  pre { background: var(--surface-2); padding: 14px 16px; border-radius: 8px; overflow-x: auto; font-size: .85rem; line-height: 1.5; }
+  .note { background: var(--warn-bg); border-radius: 8px; padding: 12px 16px; font-size: .95rem; }
+  .controls { display: flex; gap: 12px; align-items: center; font-size: .9rem; color: var(--text-2); margin: 8px 0 4px; }
+  select { font: inherit; color: var(--text); background: var(--surface-2); border: 1px solid var(--grid); border-radius: 6px; padding: 4px 8px; }
+  .chart { margin: 8px 0 4px; }
+  .chart h3 { font-size: 1rem; margin: 20px 0 2px; }
+  .chart p.cap { color: var(--text-2); font-size: .85rem; margin: 0 0 8px; }
+  svg text { fill: var(--text); font-size: 13px; }
+  svg .muted { fill: var(--text-2); font-size: 12px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: .85rem; color: var(--text-2); margin: 4px 0 8px; }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; background: var(--c); }
+  #tip { position: fixed; pointer-events: none; background: var(--text); color: var(--surface); font-size: 13px;
+         padding: 6px 9px; border-radius: 6px; opacity: 0; transition: opacity .1s; white-space: nowrap; }
+  details { margin: 12px 0; font-size: .9rem; }
+  table { border-collapse: collapse; width: 100%; font-size: .85rem; }
+  th, td { text-align: right; padding: 4px 8px; border-bottom: 1px solid var(--grid); }
+  th:first-child, td:first-child { text-align: left; }
+  .side { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  @media (max-width: 640px) { .side { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Rattle vs Python for ETL</h1>
+  <p class="sub">One data job, written in Python and in Anthropic's new verified language, timed on a million real sales.</p>
+
+  <h2>The question</h2>
+  <p>In December 2026 Anthropic released <a href="https://github.com/anthropics/rattle">Rattle</a>, a Rust-like language whose compiler can <em>prove</em> code correct instead of only testing it. Most data pipelines are written in Python. So: what happens when you write an everyday ETL job in Rattle? How much faster is it, how much more code does it take, and what does the proof part actually buy you?</p>
+
+  <h2>The data and the job</h2>
+  <p>The data is <a href="https://archive.ics.uci.edu/dataset/502/online+retail+ii">UCI Online Retail II</a>: 1,067,371 sales lines from a UK online gift shop, December 2009 to December 2011. We also repeat it 5 and 10 times (up to 10.7 million rows, 932 MB) to see how each version scales. Every version runs the same six steps:</p>
+  <ol>
+    <li><b>Extract</b> the sales CSV and a small country-to-region table.</li>
+    <li><b>Clean</b>: drop rows with no customer, cancelled invoices, and zero or negative quantity or price.</li>
+    <li><b>Transform</b>: revenue = quantity × price, and the month of the sale.</li>
+    <li><b>Join</b> each country to its region.</li>
+    <li><b>Aggregate</b> by month and region: lines, distinct customers, revenue.</li>
+    <li><b>Load</b> a sorted 117-row CSV. Every version must write the same file, or the run fails.</li>
+  </ol>
+
+  <h2>The results</h2>
+  <div id="pending" class="note" hidden></div>
+  <div class="controls">
+    <label for="machine">Machine</label><select id="machine"></select>
+    <span id="machine-info"></span>
+  </div>
+  <div class="legend" id="legend"></div>
+
+  <div class="chart">
+    <h3 id="speed-title">Run time on 1.07 million rows</h3>
+    <p class="cap">Median of 5 runs, seconds, lower is better</p>
+    <svg id="speed" width="100%" role="img" aria-label="Run time per version"></svg>
+  </div>
+  <div class="chart">
+    <h3>How run time grows with the data</h3>
+    <p class="cap">Seconds at 1×, 5× and 10× the data (1.07M, 5.3M and 10.7M rows)</p>
+    <svg id="scale" width="100%" role="img" aria-label="Run time by data size"></svg>
+  </div>
+  <div class="side">
+    <div class="chart">
+      <h3>Peak memory at 10×</h3>
+      <p class="cap">MB, lower is better</p>
+      <svg id="memory" width="100%" role="img" aria-label="Peak memory per version"></svg>
+    </div>
+    <div class="chart">
+      <h3>Lines of code</h3>
+      <p class="cap">Not counting blank lines or comments</p>
+      <svg id="loc" width="100%" role="img" aria-label="Lines of code per version"></svg>
+    </div>
+  </div>
+  <details><summary>All numbers as a table</summary><div id="table"></div></details>
+
+  <h2>What the numbers say</h2>
+  <ul id="findings"></ul>
+
+  <h2>What verification adds</h2>
+  <p>The Rust-dialect version is already <em>proved memory-safe</em> by Rattle when it compiles, with no extra work. Plain Rattle goes further: you write a contract, and the build fails unless the compiler can prove it. Here is one from <code>etl/rattle-verified</code>:</p>
+<pre>pub fn line_revenue_pence(quantity: u32, price_pence: u32) -> u64
+    ensures { result ≡ quantity * price_pence }
+{
+    quantity as u64 * price_pence as u64
+}</pre>
+  <p>This is a promise about <em>every</em> possible input, not the ones a test happened to try: the multiplication can never overflow, and the answer is exactly quantity × price. In Python, an overflow can't happen with whole numbers, but a wrong cleaning rule or a silent type change can, and only tests catch it.</p>
+  <p id="verified-status" class="note" hidden></p>
+
+  <h2>Caveats</h2>
+  <ul>
+    <li>Rattle is an unmaintained research preview with known holes. These numbers say how it does today, not where it will end up.</li>
+    <li>Rattle has no package manager, so the Rattle code parses CSV by hand. Python uses its mature CSV readers.</li>
+    <li>"Rust stand-in" numbers come from compiling the same Rust-dialect source with <code>rustc</code>. They are shown only where a real Rattle build isn't available yet, and are never labelled as Rattle.</li>
+    <li>Times include starting the program and reading files from a warm disk cache. Results depend on the machine shown above.</li>
+  </ul>
+
+  <h2>Run it yourself</h2>
+<pre>git clone &lt;this repo&gt; &amp;&amp; cd rattle-vs-python-etl
+pip install pandas openpyxl
+python scripts/prepare_data.py          # downloads the data, writes CSVs
+python bench/run.py --label my-machine  # Python versions (+ any built binaries)
+./scripts/build_rattle_vm.sh            # on x86-64 Linux: builds Rattle, runs it all</pre>
+</main>
+<div id="tip"></div>
+<script>
+const NAMES = { pandas: "Python + pandas", plain: "Plain Python", rust_standin: "Rust stand-in", rattle: "Rattle" };
+const ORDER = ["pandas", "plain", "rust_standin", "rattle"];
+const color = v => `var(--s-${v})`;
+const tip = document.getElementById("tip");
+const NS = "http://www.w3.org/2000/svg";
+
+function el(tag, attrs, parent, text) {
+  const e = document.createElementNS(NS, tag);
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+  if (text !== undefined) e.textContent = text;
+  if (parent) parent.appendChild(e);
+  return e;
+}
+function hover(target, text) {
+  target.addEventListener("mousemove", e => { tip.textContent = text; tip.style.opacity = 1;
+    tip.style.left = (e.clientX + 12) + "px"; tip.style.top = (e.clientY + 12) + "px"; });
+  target.addEventListener("mouseleave", () => tip.style.opacity = 0);
+}
+function niceMax(v) { const p = 10 ** Math.floor(Math.log10(v)); return Math.ceil(v / p * 2) / 2 * p; }
+
+// Horizontal bars: one per version, value label at the end of each bar.
+function bars(svg, rows, fmt, unit) {
+  svg.innerHTML = "";
+  const W = svg.clientWidth || 700, left = 130, right = 70, rowH = 30, H = rows.length * rowH + 8;
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.setAttribute("height", H);
+  const max = niceMax(Math.max(...rows.map(r => r.value)));
+  rows.forEach((r, i) => {
+    const y = 4 + i * rowH, w = Math.max(2, (W - left - right) * r.value / max);
+    el("text", { x: left - 10, y: y + 18, "text-anchor": "end" }, svg, NAMES[r.version]);
+    const hit = el("rect", { x: left, y, width: W - left - right, height: rowH - 4, fill: "transparent" }, svg);
+    el("rect", { x: left, y: y + 4, width: w, height: rowH - 12, rx: 4, fill: color(r.version) }, svg);
+    el("text", { x: left + w + 8, y: y + 18 }, svg, fmt(r.value));
+    hover(hit, `${NAMES[r.version]}: ${fmt(r.value)} ${unit}`);
+  });
+}
+
+// Lines: seconds by data size, one line per version, named at its end.
+function lines(svg, rows) {
+  svg.innerHTML = "";
+  const W = svg.clientWidth || 700, H = 260, l = 48, r = 120, t = 12, b = 32;
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.setAttribute("height", H);
+  const sizes = [...new Set(rows.map(d => d.size))].sort((a, b) => a - b);
+  const max = niceMax(Math.max(...rows.map(d => d.seconds)));
+  const X = s => l + (W - l - r) * (s - sizes[0]) / ((sizes.at(-1) - sizes[0]) || 1);
+  const Y = v => t + (H - t - b) * (1 - v / max);
+  for (let i = 0; i <= 4; i++) {
+    const v = max * i / 4;
+    el("line", { x1: l, x2: W - r, y1: Y(v), y2: Y(v), stroke: "var(--grid)" }, svg);
+    el("text", { x: l - 8, y: Y(v) + 4, "text-anchor": "end", class: "muted" }, svg, v.toFixed(v < 10 ? 1 : 0));
+  }
+  sizes.forEach(s => el("text", { x: X(s), y: H - 10, "text-anchor": "middle", class: "muted" }, svg, `${s}×`));
+  const ends = [];
+  ORDER.forEach(v => {
+    const pts = rows.filter(d => d.version === v).sort((a, b) => a.size - b.size);
+    if (!pts.length) return;
+    el("polyline", { points: pts.map(p => `${X(p.size)},${Y(p.seconds)}`).join(" "), fill: "none",
+      stroke: color(v), "stroke-width": 2 }, svg);
+    pts.forEach(p => {
+      el("circle", { cx: X(p.size), cy: Y(p.seconds), r: 4, fill: color(v), stroke: "var(--surface)", "stroke-width": 2 }, svg);
+      hover(el("circle", { cx: X(p.size), cy: Y(p.seconds), r: 12, fill: "transparent" }, svg),
+        `${NAMES[v]} at ${p.size}×: ${p.seconds.toFixed(2)} s`);
+    });
+    ends.push({ v, y: Y(pts.at(-1).seconds) });
+  });
+  ends.sort((a, b) => a.y - b.y).forEach((e, i, a) => { if (i && e.y - a[i - 1].y < 15) e.y = a[i - 1].y + 15; });
+  ends.forEach(e => el("text", { x: W - r + 8, y: e.y + 4 }, svg, NAMES[e.v]));
+}
+
+function table(report) {
+  const rows = report.results.map(r => `<tr><td>${NAMES[r.version]}</td><td>${r.size}×</td><td>${r.seconds.toFixed(3)}</td>
+    <td>${r.peak_mb}</td><td>${r.output_matches ? "yes" : "NO"}</td></tr>`).join("");
+  const loc = ORDER.filter(v => report.lines_of_code[v] !== undefined)
+    .map(v => `${NAMES[v]} ${report.lines_of_code[v]}`).join(" · ");
+  const builds = Object.entries(report.build_seconds || {}).filter(([, s]) => typeof s === "number")
+    .map(([k, s]) => `${k} ${s.toFixed(1)} s`).join(" · ");
+  document.getElementById("table").innerHTML = `<table><tr><th>Version</th><th>Data</th><th>Seconds</th><th>Peak MB</th><th>Output matches</th></tr>${rows}</table>
+    <p>Lines of code: ${loc}</p>${builds ? `<p>Build times: ${builds}</p>` : ""}`;
+}
+
+
+function findings(report) {
+  const big = Math.max(...report.results.map(r => r.size));
+  const get = (v, size) => report.results.find(r => r.version === v && r.size === size);
+  const fast = get("rattle", big) ? "rattle" : "rust_standin";
+  const p = get("pandas", big), pl = get("plain", big), f = get(fast, big);
+  const items = [];
+  if (p && pl) items.push(`<b>pandas is not automatically faster.</b> At ${big}× it took ${p.seconds.toFixed(1)} s against ${pl.seconds.toFixed(1)} s for plain Python. This job is mostly text parsing and a distinct-customer count, where pandas' column tricks help little, and it held ${p.peak_mb.toLocaleString()} MB because it loads every column at once.`);
+  if (pl) items.push(`<b>Plain Python streams</b> one row at a time, so its memory stayed at ${pl.peak_mb} MB at every size, but every row pays the interpreter's cost.`);
+  if (f && pl) items.push(`<b>The compiled ${NAMES[fast]} version</b> was ${(pl.seconds / f.seconds).toFixed(1)}× faster than plain Python at ${big}×, with no tuning: it is a direct translation of the same loop, which copies every field into a new string. It reads the whole file into memory (${f.peak_mb.toLocaleString()} MB); a streaming reader would fix that.`);
+  items.push(`<b>Speed costs code.</b> The compiled version is ${report.lines_of_code.rust_standin} lines against ${report.lines_of_code.pandas} for pandas, mostly because Rattle has no CSV library yet and the parser is written by hand.`);
+  document.getElementById("findings").innerHTML = items.map(i => `<li>${i}</li>`).join("");
+}
+
+function render(report) {
+  findings(report);
+  const present = ORDER.filter(v => report.results.some(r => r.version === v));
+  document.getElementById("legend").innerHTML = present.map(v => `<span style="--c:${color(v)}">${NAMES[v]}</span>`).join("");
+  const m = report.machine;
+  document.getElementById("machine-info").textContent = `${m.cores} cores, ${m.memory_gb} GB · ${m.cpu} · ${report.date}`;
+  const at = size => present.map(v => report.results.find(r => r.version === v && r.size === size)).filter(Boolean);
+  bars(document.getElementById("speed"), at(1).map(r => ({ version: r.version, value: r.seconds })), v => v.toFixed(2) + " s", "");
+  lines(document.getElementById("scale"), report.results.filter(r => present.includes(r.version)));
+  const big = Math.max(...report.results.map(r => r.size));
+  document.querySelector("#memory").previousElementSibling.previousElementSibling.textContent = `Peak memory at ${big}×`;
+  bars(document.getElementById("memory"), at(big).map(r => ({ version: r.version, value: r.peak_mb })), v => Math.round(v).toLocaleString(), "MB");
+  bars(document.getElementById("loc"), present.filter(v => v !== "rust_standin" || !present.includes("rattle"))
+    .map(v => ({ version: v, value: report.lines_of_code[v] })), v => String(v), "lines");
+  table(report);
+  const pending = document.getElementById("pending");
+  pending.hidden = present.includes("rattle");
+  pending.textContent = "These results use the Rust stand-in: the Rattle compiler hasn't been built on this machine yet. Real Rattle numbers will replace it.";
+  const vs = document.getElementById("verified-status"), vr = (report.build_seconds || {}).verified_result;
+  vs.hidden = !vr;
+  vs.textContent = vr === "passed" ? "On this machine, every proof in etl/rattle-verified checked." :
+    "On this machine, the verified build did not pass yet. See logs/verified_build.log in the repo for the open goals.";
+}
+
+async function main() {
+  const labels = await (await fetch("results/index.json")).json();
+  const select = document.getElementById("machine");
+  select.innerHTML = labels.map(l => `<option>${l}</option>`).join("");
+  const reports = {};
+  const show = async l => render(reports[l] ??= await (await fetch(`results/${l}.json`)).json());
+  select.onchange = () => show(select.value);
+  const best = labels.find(l => !l.includes("standin")) ?? labels[0];
+  select.value = best; await show(best);
+  addEventListener("resize", () => show(select.value));
+}
+main();
+</script>
+</body>
+</html>

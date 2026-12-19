@@ -1,0 +1,10 @@
+# The Rust-dialect ETL as a Rattle program. Building it with Bazel also has
+# Rattle prove it memory-safe (`o3 = True` asks for the fastest code).
+# scripts/build_rattle_vm.sh shows both this and the quicker `rattle build --unproved`.
+load("@rattle//bazel:rules.bzl", "rattle_binary")
+
+rattle_binary(
+    name = "etl",
+    deps = ["@rattle//library/std"],
+    o3 = True,
+)

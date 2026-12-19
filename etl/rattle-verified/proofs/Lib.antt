@@ -1,0 +1,2 @@
+-- Tells Rattle to try its automatic tactic on every goal we don't prove by hand.
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic

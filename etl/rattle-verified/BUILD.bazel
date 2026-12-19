@@ -1,0 +1,7 @@
+# Building this library checks every proof. It fails if any goal stays open.
+load("@rattle//bazel:rules.bzl", "rattle_library")
+
+rattle_library(
+    name = "clean",
+    deps = ["@rattle//library/std"],
+)

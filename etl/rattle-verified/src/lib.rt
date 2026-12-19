@@ -1,0 +1,29 @@
+// Two small pieces of the ETL job, written in plain Rattle with contracts.
+//
+// A contract says what a function promises. `ensures { ... }` is checked by
+// a proof at compile time, not by a test at run time, so it holds for every
+// possible input. The build fails if any proof doesn't check.
+
+#![targets("x86_64-linux")]
+#![total] // every function here always returns and never panics
+
+/// Revenue of one sale line, in pence.
+///
+/// In plain Rattle, `*` makes us prove the result cannot overflow.
+/// A u32 times a u32 always fits in a u64, so the proof goes through,
+/// and the contract says the answer is exactly quantity × price.
+pub fn line_revenue_pence(quantity: u32, price_pence: u32) -> u64
+    ensures { result ≡ quantity * price_pence }
+{
+    quantity as u64 * price_pence as u64
+}
+
+/// The cleaning rule on numbers: a row is a sale only if both are positive.
+///
+/// The contract promises that `true` really means both are above zero,
+/// so code that trusts this function can rely on it.
+pub fn is_positive_sale(quantity: i64, price_pence: i64) -> bool
+    ensures { result ≡ true → (pos 0 <ℤ quantity) × (pos 0 <ℤ price_pence) }
+{
+    quantity > 0 && price_pence > 0
+}

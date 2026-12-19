@@ -1,0 +1,6 @@
+# Written by scripts/build_rattle_vm.sh, which points it at your Rattle checkout.
+bazel_dep(name = "rattle")
+local_path_override(
+    module_name = "rattle",
+    path = "RATTLE_DIR",
+)
